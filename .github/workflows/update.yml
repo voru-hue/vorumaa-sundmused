@@ -1,0 +1,39 @@
+name: Uuenda Võrumaa sündmusi
+
+on:
+  schedule:
+    # Kell 08:00 ja 14:00 Eesti talveajal (UTC+2)
+    - cron: '0 6,12 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-events:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Lae repositoorium alla
+        uses: actions/checkout@v4
+
+      - name: Seadista Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Paigalda teegid
+        run: |
+          pip install requests beautifulsoup4 feedparser google-genai pydantic
+
+      - name: Käivita andmekorje skript
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python scraper.py
+
+      - name: Salvesta uued andmed repositooriumisse
+        run: |
+          git config --local user.email "bot@vorumaasundmused.ee"
+          git config --local user.name "Sündmuste Bot"
+          git add events.json
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Automaatne sündmuste uuendus" && git push)
