@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="et">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Võrumaa sündmuste koondaja</title>
+    <style>
+        :root {
+            --primary: #1b4332;
+            --accent: #2d6a4f;
+            --bg: #f8f9fa;
+            --card: #ffffff;
+            --text: #212529;
+            --muted: #6c757d;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 0;
+            line-height: 1.5;
+        }
+        header {
+            background-color: var(--primary);
+            color: white;
+            padding: 2rem 1rem;
+            text-align: center;
+        }
+        header h1 { margin: 0 0 0.5rem 0; font-size: 1.8rem; }
+        .meta { font-size: 0.9rem; opacity: 0.85; }
+        .container {
+            max-width: 960px;
+            margin: 1.5rem auto;
+            padding: 0 1rem;
+        }
+        .time-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin-bottom: 1rem;
+        }
+        .time-btn {
+            padding: 0.5rem 1rem;
+            border: 1px solid var(--accent);
+            background: white;
+            color: var(--accent);
+            border-radius: 20px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 0.9rem;
+            transition: all 0.15s ease;
+        }
+        .time-btn:hover {
+            background: #e9f5ef;
+        }
+        .time-btn.active {
+            background: var(--accent);
+            color: white;
+        }
+        .filters {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.75rem;
+            margin-bottom: 1.5rem;
+        }
+        input, select {
+            padding: 0.6rem 0.9rem;
+            border: 1px solid #ced4da;
+            border-radius: 6px;
+            font-size: 1rem;
+            background: white;
+        }
+        input { flex: 1; min-width: 220px; }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+            gap: 1.25rem;
+        }
+        .card {
+            background: var(--card);
+            border-radius: 8px;
+            padding: 1.25rem;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            border-top: 4px solid var(--accent);
+        }
+        .badge {
+            display: inline-block;
+            background: #e9ecef;
+            color: var(--primary);
+            font-size: 0.75rem;
+            font-weight: 600;
+            padding: 0.2rem 0.5rem;
+            border-radius: 4px;
+            margin-bottom: 0.5rem;
+        }
+        .date {
+            font-weight: 700;
+            color: var(--accent);
+            font-size: 0.95rem;
+            margin-bottom: 0.3rem;
+        }
+        .card h2 {
+            margin: 0.2rem 0 0.6rem 0;
+            font-size: 1.15rem;
+        }
+        .location {
+            font-size: 0.9rem;
+            color: var(--muted);
+            margin-bottom: 0.75rem;
+        }
+        .desc {
+            font-size: 0.92rem;
+            margin-bottom: 1rem;
+        }
+        .btn {
+            display: inline-block;
+            text-decoration: none;
+            color: var(--accent);
+            font-weight: 600;
+            font-size: 0.9rem;
+        }
+        .btn:hover { text-decoration: underline; }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>Võrumaa sündmused</h1>
+    <div class="meta" id="last-updated">Laen andmeid...</div>
+</header>
+
+<div class="container">
+    <div class="time-tabs" id="time-tabs">
+        <button class="time-btn active" data-range="all">Kõik tulevased</button>
+        <button class="time-btn" data-range="today">Täna</button>
+        <button class="time-btn" data-range="week">Sel nädalal</button>
+        <button class="time-btn" data-range="month">Sel kuul</button>
+    </div>
+
+    <div class="filters">
+        <input type="text" id="search" placeholder="Otsi sündmust, esinejat või kohta...">
+        <select id="municipality-filter">
+            <option value="">Kõik omavalitsused</option>
+            <option value="Võru linn">Võru linn</option>
+            <option value="Võru vald">Võru vald</option>
+            <option value="Rõuge vald">Rõuge vald</option>
+            <option value="Antsla vald">Antsla vald</option>
+            <option value="Setomaa vald">Setomaa vald</option>
+        </select>
+        <select id="category-filter">
+            <option value="">Kõik kategooriad</option>
+            <option value="Kontsert">Kontsert</option>
+            <option value="Teater">Teater</option>
+            <option value="Sport">Sport</option>
+            <option value="Näitus">Näitus</option>
+            <option value="Kogukond">Kogukond</option>
+            <option value="Muu">Muu</option>
+        </select>
+    </div>
+
+    <div class="grid" id="events-grid"></div>
+</div>
+
+<script>
+    let allEvents = [];
+    let selectedRange = 'all';
+
+    async function loadEvents() {
+        try {
+            const res = await fetch('events.json?t=' + new Date().getTime());
+            const data = await res.json();
+            
+            document.getElementById('last-updated').textContent = 
+                `Viimati uuendatud: ${data.last_updated} • Kokku ${data.count} sündmust`;
+            
+            allEvents = data.events;
+            renderEvents();
+        } catch (err) {
+            document.getElementById('last-updated').textContent = 
+                'Andmete laadimine ebaõnnestus. Käivita esmalt scraper.py.';
+        }
+    }
+
+    function matchesDateRange(dateStr, range) {
+        if (range === 'all') return true;
+        
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        
+        const parts = dateStr.split('-');
+        if (parts.length !== 3) return false;
+        const eventDate = new Date(parts[0], parts[1] - 1, parts[2]);
+
+        if (range === 'today') {
+            return eventDate.getTime() === today.getTime();
+        }
+        
+        if (range === 'week') {
+            // Leiame jooksva nädala alguse (esmaspäev) ja lõpu (pühapäev)
+            const dayOfWeek = today.getDay() === 0 ? 7 : today.getDay();
+            const monday = new Date(today);
+            monday.setDate(today.getDate() - (dayOfWeek - 1));
+            const sunday = new Date(monday);
+            sunday.setDate(monday.getDate() + 6);
+            return eventDate >= monday && eventDate <= sunday;
+        }
+        
+        if (range === 'month') {
+            return eventDate.getFullYear() === today.getFullYear() && 
+                   eventDate.getMonth() === today.getMonth();
+        }
+        
+        return true;
+    }
+
+    function formatEstonianDate(dateStr) {
+        const parts = dateStr.split('-');
+        if (parts.length !== 3) return dateStr;
+        return `${parts[2]}.${parts[1]}.${parts[0]}`;
+    }
+
+    function renderEvents() {
+        const query = document.getElementById('search').value.toLowerCase();
+        const muni = document.getElementById('municipality-filter').value;
+        const cat = document.getElementById('category-filter').value;
+        const grid = document.getElementById('events-grid');
+
+        const filtered = allEvents.filter(ev => {
+            const matchesSearch = ev.title.toLowerCase().includes(query) || 
+                                  ev.description.toLowerCase().includes(query) ||
+                                  ev.location.toLowerCase().includes(query);
+            const matchesMuni = !muni || ev.municipality === muni;
+            const matchesCat = !cat || ev.category === cat;
+            const matchesTime = matchesDateRange(ev.date, selectedRange);
+            return matchesSearch && matchesMuni && matchesCat && matchesTime;
+        });
+
+        if (filtered.length === 0) {
+            grid.innerHTML = '<p>Valitud filtritega sündmusi ei leitud.</p>';
+            return;
+        }
+
+        grid.innerHTML = filtered.map(ev => `
+            <div class="card">
+                <div>
+                    <span class="badge">${ev.municipality} • ${ev.category}</span>
+                    <div class="date">📅 ${formatEstonianDate(ev.date)} ${ev.time !== 'Määramata' ? 'kell ' + ev.time : ''}</div>
+                    <h2>${ev.title}</h2>
+                    <div class="location">📍 ${ev.location}</div>
+                    <div class="desc">${ev.description}</div>
+                </div>
+                <a class="btn" href="${ev.source_url}" target="_blank" rel="noopener">Vaata allikat →</a>
+            </div>
+        `).join('');
+    }
+
+    document.querySelectorAll('.time-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            document.querySelectorAll('.time-btn').forEach(b => b.classList.remove('active'));
+            e.target.classList.add('active');
+            selectedRange = e.target.dataset.range;
+            renderEvents();
+        });
+    });
+
+    document.getElementById('search').addEventListener('input', renderEvents);
+    document.getElementById('municipality-filter').addEventListener('change', renderEvents);
+    document.getElementById('category-filter').addEventListener('change', renderEvents);
+
+    loadEvents();
+</script>
+
+</body>
+</html>
